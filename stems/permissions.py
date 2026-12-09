@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import ctypes
-import ctypes.util
 import sys
+
+# Direct framework paths: skips ctypes.util.find_library (~14 ms at startup).
+_APPLICATION_SERVICES = "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices"
+_CORE_FOUNDATION = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation"
 
 
 def request_accessibility_prompt() -> bool:
@@ -14,8 +17,8 @@ def request_accessibility_prompt() -> bool:
     if sys.platform != "darwin":
         return True
     try:
-        app_services = ctypes.cdll.LoadLibrary(ctypes.util.find_library("ApplicationServices"))
-        core = ctypes.cdll.LoadLibrary(ctypes.util.find_library("CoreFoundation"))
+        app_services = ctypes.cdll.LoadLibrary(_APPLICATION_SERVICES)
+        core = ctypes.cdll.LoadLibrary(_CORE_FOUNDATION)
 
         core.CFDictionaryCreate.restype = ctypes.c_void_p
         core.CFDictionaryCreate.argtypes = [

@@ -10,7 +10,6 @@ readme = "LICENSE"
 requires-python = ">=3.11"
 dependencies = [
     "python-osc",
-    "pyautogui",
     "PySide6",
 ]
 

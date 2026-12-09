@@ -20,7 +20,8 @@
 ## Repo-Specific Behavior
 - Stem detection is intentionally name-based: `stems/detection.py` only treats ALL-CAPS bus names as stems and excludes `PRINT`, `MIXBUS`, `REF`, and `MASTER`.
 - Project detection is macOS-specific: `stems/project.py` reads Ableton's front window title via `osascript`, tries `mdfind` for `<song>.als`, then falls back to `find` under common user folders.
-- Export automation is also macOS-specific: `stems/export.py` and `stems/automation.py` depend on `osascript`, `open`, and `pyautogui` controlling Ableton's UI.
+- Export automation is also macOS-specific: `stems/export.py` and `stems/automation.py` depend on `osascript`, `open`, and `stems/keyboard.py` (native CoreGraphics keystrokes via `ctypes`, replacing `pyautogui`) controlling Ableton's UI. `ExportAutomation(pyautogui_module=...)` still accepts any object with `FAILSAFE`, `PAUSE`, `hotkey()`, `press()` for tests.
+- `Stems.spec` bundles only QtCore/QtGui/QtWidgets/QtDBus/QtSvg and the cocoa, macstyle and SVG plugins. If you start using another Qt module or image format, add it to `KEEP_QT`/`KEEP_PY_MODULES`/`KEEP_QT_PLUGINS` there.
 - Preflight requires all of the following to work: Ableton Live running, AbletonOSC reachable, the project saved on disk, and macOS Accessibility permission for UI scripting.
 - User preferences are persisted at `~/.stems_ableton/preferences.json`.
 - "Launch at login" writes `~/Library/LaunchAgents/com.c4milo.stems.plist`.
@@ -28,6 +29,8 @@
 ## Verification Notes
 - There is no repo-configured lint, formatter, or typecheck command. The only verified automated check in repo config is `pytest`.
 - The current test suite has no E2E coverage. Remaining checks focus on isolated failure paths and contracts that are hard for E2E to cover reliably, using fakes for Ableton/GUI integrations.
+- Packaged-app smoke check (no window shown, no prompts): `STEMS_SMOKE_TEST=1 dist/Stems.app/Contents/MacOS/stems-bin` prints one `STEMS_SMOKE {...}` JSON line.
+- Speed/weight benchmark: `python3 -m tests.perf_harness`; `tests/test_performance_e2e.py` compares against `tests/artifacts/performance_baseline.json` and writes `tests/artifacts/performance.json`.
 - `build/` and `dist/` are generated PyInstaller outputs. Do not hand-edit them; change sources or `Stems.spec` and rebuild instead.
 
 ## Testing Rules

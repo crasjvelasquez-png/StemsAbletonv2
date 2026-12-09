@@ -60,7 +60,9 @@ DESIGN_TOKENS = {
     "radius_chip": "6px",
     "radius_micro": "4px",
     "font_family": '".AppleSystemUIFont", "Helvetica Neue"',
-    "font_mono": '"SF Mono", "Menlo", monospace',
+    # "SF Mono" isn't an installed family on macOS; asking for it made Qt
+    # spend ~160 ms building font aliases before falling back to Menlo anyway.
+    "font_mono": '"Menlo", monospace',
 }
 
 

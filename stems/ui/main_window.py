@@ -68,7 +68,6 @@ from .motion import (
     stop_fade_widget,
 )
 from .path_trail import PathTrail
-from .preferences_dialog import PreferencesDialog
 from .theme import (
     CLIP_COLORS,
     DESIGN_TOKENS,
@@ -134,8 +133,54 @@ def _resource_path(*parts: str) -> Path:
     return base.joinpath(*parts)
 
 
+_APP_ICON: QIcon | None = None
+
+
 def _app_icon() -> QIcon:
-    return QIcon(str(_resource_path("assets", "logo", "stems-tower.png")))
+    global _APP_ICON
+    if _APP_ICON is None:
+        _APP_ICON = QIcon(str(_resource_path("assets", "logo", "stems-tower.png")))
+    return _APP_ICON
+
+
+_PAINT_CACHE: dict[str, object] = {}
+
+
+def _paint_font(kind: str) -> QFont:
+    """Fonts used by custom paint code, built once instead of every frame."""
+    key = f"font:{kind}"
+    font = _PAINT_CACHE.get(key)
+    if font is None:
+        font = QFont()
+        if kind == "index":
+            font.setFamilies(["Menlo", "monospace"])
+            font.setPixelSize(12)
+            font.setWeight(QFont.Medium)
+        elif kind == "name":
+            font.setFamilies([".AppleSystemUIFont", "Helvetica Neue"])
+            font.setPixelSize(14)
+            font.setWeight(QFont.Medium)
+        else:  # ruler
+            font.setFamilies(["Menlo", "monospace"])
+            font.setPixelSize(11)
+        _PAINT_CACHE[key] = font
+        _PAINT_CACHE[f"metrics:{kind}"] = QFontMetrics(font)
+    return font
+
+
+def _paint_metrics(kind: str) -> QFontMetrics:
+    _paint_font(kind)
+    return _PAINT_CACHE[f"metrics:{kind}"]
+
+
+def _token_color(token: str) -> QColor:
+    """Theme token as a fresh QColor (copy of a cached parse; safe to mutate)."""
+    key = f"color:{token}"
+    color = _PAINT_CACHE.get(key)
+    if color is None:
+        color = parse_css_color(DESIGN_TOKENS[token])
+        _PAINT_CACHE[key] = color
+    return QColor(color)
 
 
 def _gear_icon(size: int = 16) -> QIcon:
@@ -533,10 +578,10 @@ class StemTrackRow(QWidget):
         # Left tab
         tab_rect = QRectF(0.0, 0.0, tab_w, lane_h)
         if check_t < 0.999:
-            tab_bg = QColor(DESIGN_TOKENS["panel_soft"])
+            tab_bg = _token_color("panel_soft")
             tab_bg.setAlphaF(1.0 - check_t)
             painter.fillRect(tab_rect, tab_bg)
-            divider_color = parse_css_color(DESIGN_TOKENS["border"])
+            divider_color = _token_color("border")
             divider_color.setAlphaF(divider_color.alphaF() * (1.0 - check_t))
             painter.setPen(QPen(divider_color, 1.0))
             painter.drawLine(QPointF(tab_w - 0.5, 0.0), QPointF(tab_w - 0.5, lane_h))
@@ -563,29 +608,20 @@ class StemTrackRow(QWidget):
                 painter.setBrush(Qt.NoBrush)
                 painter.drawPath(tab_path)
 
-        idx_color = lerp_color(QColor(DESIGN_TOKENS["text_faint"]), self._ink_on_clip, check_t)
-        idx_font = QFont()
-        idx_font.setFamilies(["SF Mono", "Menlo", "monospace"])
-        idx_font.setPixelSize(12)
-        idx_font.setWeight(QFont.Medium)
-        painter.setFont(idx_font)
+        text_faint = _token_color("text_faint")
+        idx_color = lerp_color(text_faint, self._ink_on_clip, check_t)
+        painter.setFont(_paint_font("index"))
         painter.setPen(idx_color)
         painter.drawText(tab_rect, Qt.AlignCenter, str(self._display_index))
 
         # Track name
-        name_font = QFont()
-        name_font.setFamilies([".AppleSystemUIFont", "Helvetica Neue"])
-        name_font.setPixelSize(14)
-        name_font.setWeight(QFont.Medium)
-        painter.setFont(name_font)
-        base_name_color = lerp_color(
-            QColor(DESIGN_TOKENS["text_faint"]), QColor(DESIGN_TOKENS["text"]), check_t
-        )
+        painter.setFont(_paint_font("name"))
+        base_name_color = lerp_color(text_faint, _token_color("text"), check_t)
         name_color = lerp_color(base_name_color, self._ink_on_clip, success_t)
         name_left = tab_w + 16.0
         right_reserved = (self.status_label.sizeHint().width() + 28.0) if self.status_label.isVisible() else 16.0
         avail_w = max(0, int(lane_w - name_left - right_reserved))
-        elided_name = QFontMetrics(name_font).elidedText(self._track_name, Qt.ElideRight, avail_w)
+        elided_name = _paint_metrics("name").elidedText(self._track_name, Qt.ElideRight, avail_w)
         painter.setPen(name_color)
         painter.drawText(
             QRectF(name_left, 0.0, float(avail_w), lane_h),
@@ -596,18 +632,14 @@ class StemTrackRow(QWidget):
         painter.restore()
 
         hairline_rect = QRectF(0.5, 0.5, lane_w - 1.0, lane_h - 1.0)
-        border_token = (
-            DESIGN_TOKENS["border_strong"]
-            if (self._hovered and self.isEnabled())
-            else DESIGN_TOKENS["border"]
-        )
-        painter.setPen(QPen(parse_css_color(border_token), 1.0))
+        border_token = "border_strong" if (self._hovered and self.isEnabled()) else "border"
+        painter.setPen(QPen(_token_color(border_token), 1.0))
         painter.setBrush(Qt.NoBrush)
         painter.drawRoundedRect(hairline_rect, radius - 0.5, radius - 0.5)
 
         if self.hasFocus():
             focus_rect = QRectF(0.75, 0.75, lane_w - 1.5, lane_h - 1.5)
-            painter.setPen(QPen(QColor(DESIGN_TOKENS["accent"]), 1.5))
+            painter.setPen(QPen(_token_color("accent"), 1.5))
             painter.setBrush(Qt.NoBrush)
             painter.drawRoundedRect(focus_rect, radius - 0.75, radius - 0.75)
 
@@ -678,7 +710,7 @@ class RangeRuler(QWidget):
             return (bar - 1.0) / total * w
 
         painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor(DESIGN_TOKENS["panel_soft_hover"]))
+        painter.setBrush(_token_color("panel_soft_hover"))
         painter.drawRoundedRect(QRectF(0, y, w, 8), 4, 4)
 
         start = max(1.0, min(self._display_start.value, float(total)))
@@ -686,11 +718,7 @@ class RangeRuler(QWidget):
         x_start = bar_x(start)
         x_end = bar_x(end + 1.0)
         highlight_w = max(2.0, min(float(w) - x_start, x_end - x_start))
-        span_color = (
-            QColor(DESIGN_TOKENS["text"])
-            if self._has_range
-            else parse_css_color(DESIGN_TOKENS["ruler_muted"])
-        )
+        span_color = _token_color("text" if self._has_range else "ruler_muted")
         painter.setBrush(span_color)
         painter.drawRoundedRect(QRectF(x_start, y, highlight_w, 8), 4, 4)
 
@@ -699,11 +727,9 @@ class RangeRuler(QWidget):
         painter.fillRect(QRectF(x_start_cap, y - 2, 2.0, 12.0), span_color)
         painter.fillRect(QRectF(x_end_cap, y - 2, 2.0, 12.0), span_color)
 
-        font = QFont()
-        font.setFamilies(["SF Mono", "Menlo", "monospace"])
-        font.setPixelSize(11)
-        painter.setFont(font)
-        faint_color = QColor(DESIGN_TOKENS["text_faint"])
+        painter.setFont(_paint_font("ruler"))
+        metrics = painter.fontMetrics()
+        faint_color = _token_color("text_faint")
         major_step = 64
         for candidate in (4, 8, 16, 32, 64):
             if (candidate / total) * w >= 48.0:
@@ -718,7 +744,7 @@ class RangeRuler(QWidget):
             tick_x = int(bar_x(bar))
             painter.drawLine(tick_x, y + 14, tick_x, y + (22 if major else 19))
             label = str(bar)
-            if major and tick_x + 4 + painter.fontMetrics().horizontalAdvance(label) <= w:
+            if major and tick_x + 4 + metrics.horizontalAdvance(label) <= w:
                 painter.setPen(faint_color)
                 painter.drawText(tick_x + 4, y + 31, label)
 
@@ -1432,22 +1458,29 @@ class MainWindow(QMainWindow):
         self._refresh_action_hierarchy()
 
     def _set_open_available(self, available: bool) -> None:
+        changed = self.open_button.isHidden() == available
         self.open_button.setEnabled(available)
         self.open_button.setVisible(available)
-        if hasattr(self, "action_layout"):
+        if changed and hasattr(self, "action_layout"):
             self._arrange_action_buttons(self.width() < COMPACT_LAYOUT_BREAKPOINT)
 
     def _set_cancel_available(self, available: bool) -> None:
+        changed = self.cancel_button.isHidden() == available
         self.cancel_button.setEnabled(available)
         self.cancel_button.setVisible(available)
-        if hasattr(self, "action_layout"):
+        if changed and hasattr(self, "action_layout"):
             self._arrange_action_buttons(self.width() < COMPACT_LAYOUT_BREAKPOINT)
 
     def _refresh_action_hierarchy(self) -> None:
         export_is_primary = self.export_button.isEnabled()
-        self.retry_button.setObjectName("secondary" if export_is_primary else "primaryAction")
-        self.export_button.setObjectName("primaryAction" if export_is_primary else "secondary")
-        for button in (self.retry_button, self.export_button):
+        names = {
+            self.retry_button: "secondary" if export_is_primary else "primaryAction",
+            self.export_button: "primaryAction" if export_is_primary else "secondary",
+        }
+        for button, name in names.items():
+            if button.objectName() == name:
+                continue  # unpolish/polish is a full restyle; skip when nothing changed
+            button.setObjectName(name)
             button.style().unpolish(button)
             button.style().polish(button)
             button.update()
@@ -1748,6 +1781,8 @@ class MainWindow(QMainWindow):
         self._set_open_available(True)
 
     def show_preferences(self) -> None:
+        from .preferences_dialog import PreferencesDialog  # loaded on first open, not at startup
+
         dialog = PreferencesDialog(self.preferences, self)
         dialog.preferences_changed.connect(self._save_preferences_from_dialog)
         dialog.exec()
@@ -1800,12 +1835,18 @@ class MainWindow(QMainWindow):
             if enabled:
                 self.raise_()
 
-    def _bring_to_front(self) -> None:
+    def _bring_to_front(self, *, background: bool = False) -> None:
+        """background=True: the ~60 ms osascript runs off the UI thread. Only
+        for the per-stem raise; at the end Finder may open right after, and a
+        late raise would cover it."""
         self._last_scan = time.monotonic()
         self.raise_()
         self.activateWindow()
         if self.isVisible():
-            bring_process_to_front()
+            if background:
+                bring_process_to_front(background=True)
+            else:
+                bring_process_to_front()
 
     def start_export(self) -> None:
         if self.current_job is None or not self.current_job.selected_tracks or self.export_thread is not None:
@@ -1854,7 +1895,7 @@ class MainWindow(QMainWindow):
         else:
             self._set_progress_state("export-in-progress")
         if event == "wait":
-            self._bring_to_front()
+            self._bring_to_front(background=True)
         elif event == "stem":
             parts, _, track_name = message.partition(" ")
             current_index = int(parts.split("/")[0])

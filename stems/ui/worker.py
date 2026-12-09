@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import threading
+
 from ..automation import find_ableton_app_path
 from ..preflight import check_ableton_running, check_osc_reachable, check_project_saved
 from ..errors import AbletonConnectionError, ProjectDetectionError
@@ -33,8 +35,24 @@ class ScanWorker(QObject):
         self.state = state
 
     def run(self) -> None:
+        # "Is Live running?" (an osascript call) runs alongside the Ableton
+        # queries instead of before them. Its friendlier message still wins.
+        running_error: list[BaseException] = []
+        gateway = getattr(getattr(self.state, "ableton_client", None), "gateway", None)
+        if hasattr(gateway, "reset_abort"):
+            gateway.reset_abort()
+
+        def _check_running() -> None:
+            try:
+                check_ableton_running(find_ableton_app_path)
+            except Exception as exc:
+                running_error.append(exc)
+                if hasattr(gateway, "abort_waits"):
+                    gateway.abort_waits()  # don't sit out the 3 s OSC timeout
+
+        running_check = threading.Thread(target=_check_running, daemon=True)
+        running_check.start()
         try:
-            check_ableton_running(find_ableton_app_path)
             try:
                 project, _tracks = self.state.scan_current_set(on_tracks=self.tracks_ready.emit)
             except AbletonConnectionError as exc:
@@ -46,10 +64,16 @@ class ScanWorker(QObject):
                 raise ProjectDetectionError(
                     f"Save your Ableton set, bring its window to the front, then click Try Again. {exc}"
                 ) from exc
+            finally:
+                running_check.join()
+            if running_error:
+                raise running_error[0]
             # Cheap checks only; the full preflight (incl. Accessibility) runs at export.
             check_osc_reachable(_KnownTrackCount(len(self.state.all_tracks)))
             check_project_saved(project.project_folder, project.song_name)
         except Exception as exc:
+            if running_error:
+                exc = running_error[0]
             self.failed.emit(str(exc))
             return
         self.finished.emit(self.state, project)
@@ -70,6 +94,9 @@ class ExportWorker(QObject):
         self.cancel_requested = True
 
     def run(self) -> None:
+        gateway = getattr(getattr(self.state, "ableton_client", None), "gateway", None)
+        if hasattr(gateway, "reset_abort"):
+            gateway.reset_abort()
         try:
             result = execute_export_job(
                 self.job,

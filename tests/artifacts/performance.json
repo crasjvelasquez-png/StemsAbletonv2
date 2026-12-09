@@ -1,0 +1,180 @@
+{
+  "after": {
+    "bundle": {
+      "size_mb": 60.0
+    },
+    "export": {
+      "app_path_lookups": 1,
+      "key_actions": 6,
+      "key_pause_seconds": 0.05,
+      "osascript_calls": 4,
+      "overhead_seconds_per_stem": 2.403,
+      "simulated": {
+        "ableton_activation_seconds": 0.2,
+        "osascript_call_seconds": 0.056,
+        "osc_tick_seconds": 0.1,
+        "save_close_seconds": 0.15,
+        "save_panel_ui_seconds": 0.25,
+        "window_appear_seconds": 0.15
+      },
+      "solo_reads": 3,
+      "stems": 3,
+      "total_seconds": 7.208,
+      "uses_activation_check": true
+    },
+    "export_automation_load": {
+      "keyboard_module": "stems.keyboard",
+      "numpy_loaded": false,
+      "pil_loaded": false,
+      "rss_added_mb": 5.1406,
+      "rss_mb": 20.3438,
+      "runs": 3,
+      "seconds": 0.0189
+    },
+    "scan": {
+      "batched": {
+        "osc_messages": 125,
+        "rescan_seconds_median": 0.229,
+        "runs": 3,
+        "scan_seconds_max": 0.338,
+        "scan_seconds_median": 0.336,
+        "tracks": 40
+      },
+      "fallback": {
+        "osc_messages": 205,
+        "rescan_seconds_median": 0.235,
+        "runs": 3,
+        "scan_seconds_max": 0.455,
+        "scan_seconds_median": 0.449,
+        "tracks": 40
+      },
+      "groups": {
+        "osc_messages": 109,
+        "rescan_seconds_median": 0.234,
+        "runs": 3,
+        "scan_seconds_max": 0.336,
+        "scan_seconds_median": 0.334,
+        "tracks": 40
+      }
+    },
+    "startup": {
+      "first_row_paint_seconds": 0.0088,
+      "main_window_build_seconds": 0.0892,
+      "main_window_import_seconds": 0.0356,
+      "pyautogui_loaded": false,
+      "qt_seconds": 0.0846,
+      "rss_mb": 95.3281,
+      "runs": 3,
+      "total_seconds": 0.208
+    },
+    "ui": {
+      "checkbox_toggle_ms": 0.846,
+      "iterations": 200,
+      "keystroke_preview_ms": 4.284,
+      "range_ruler_paint_ms": 0.1344,
+      "stem_row_paint_ms": 0.0989
+    }
+  },
+  "before": {
+    "_source": "tests/perf_harness.py + tests/fake_ableton_osc.py (this version) run against commit eef06d7 code, same simulated latencies",
+    "bundle": {
+      "path": "dist/Stems.app before this change (copy kept outside the repo)",
+      "size_mb": 134.0
+    },
+    "export": {
+      "app_path_lookups": 4,
+      "key_actions": 6,
+      "key_pause_seconds": 0.15,
+      "osascript_calls": 4,
+      "overhead_seconds_per_stem": 5.091,
+      "simulated": {
+        "ableton_activation_seconds": 0.2,
+        "osascript_call_seconds": 0.056,
+        "osc_tick_seconds": 0.1,
+        "save_close_seconds": 0.15,
+        "save_panel_ui_seconds": 0.25,
+        "window_appear_seconds": 0.15
+      },
+      "solo_reads": 3,
+      "stems": 3,
+      "total_seconds": 15.274,
+      "uses_activation_check": false
+    },
+    "export_automation_load": {
+      "keyboard_module": "pyautogui",
+      "numpy_loaded": false,
+      "pil_loaded": true,
+      "rss_added_mb": 49.5312,
+      "rss_mb": 64.875,
+      "runs": 5,
+      "seconds": 0.2512
+    },
+    "scan": {
+      "batched": {
+        "osc_messages": 87,
+        "rescan_seconds_median": 0.528,
+        "runs": 3,
+        "scan_seconds_max": 0.536,
+        "scan_seconds_median": 0.525,
+        "tracks": 40
+      },
+      "fallback": {
+        "osc_messages": 167,
+        "rescan_seconds_median": 0.652,
+        "runs": 3,
+        "scan_seconds_max": 1.708,
+        "scan_seconds_median": 1.583,
+        "tracks": 40
+      },
+      "groups": {
+        "osc_messages": 87,
+        "rescan_seconds_median": 2.486,
+        "runs": 3,
+        "scan_seconds_max": 2.592,
+        "scan_seconds_median": 2.497,
+        "tracks": 40
+      }
+    },
+    "startup": {
+      "first_row_paint_seconds": 0.1647,
+      "main_window_build_seconds": 0.0971,
+      "main_window_import_seconds": 0.0534,
+      "pyautogui_loaded": false,
+      "qt_seconds": 0.1049,
+      "rss_mb": 101.0,
+      "runs": 5,
+      "total_seconds": 0.2525
+    },
+    "ui": {
+      "checkbox_toggle_ms": 7.922,
+      "iterations": 200,
+      "keystroke_preview_ms": 6.459,
+      "range_ruler_paint_ms": 0.189,
+      "stem_row_paint_ms": 0.1433
+    }
+  },
+  "ratios": {
+    "bundle_x_lighter": 2.23,
+    "checkbox_toggle_x_faster": 9.36,
+    "export_overhead_x_faster": 2.12,
+    "first_row_paint_x_faster": 18.72,
+    "keyboard_load_x_faster": 13.29,
+    "keyboard_memory_x_lighter": 9.64,
+    "keystroke_preview_x_faster": 1.51,
+    "scan_batched_first_x_faster": 1.56,
+    "scan_batched_rescan_x_faster": 2.31,
+    "scan_fallback_first_x_faster": 3.53,
+    "scan_fallback_rescan_x_faster": 2.77,
+    "scan_groups_first_x_faster": 7.48,
+    "scan_groups_rescan_x_faster": 10.62,
+    "startup_to_first_row_x_faster": 1.92
+  },
+  "targets": {
+    "bundle_mb": 65,
+    "note": "Asserts below use looser guards than these targets so timing noise doesn't flake the suite; the artifact records the measured values against the targets.",
+    "scan_fallback_s": 0.7,
+    "scan_first_batched_s": 0.25,
+    "scan_rescan_batched_s": 0.25,
+    "x_faster_or_lighter": 2.0
+  }
+}

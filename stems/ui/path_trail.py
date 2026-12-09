@@ -30,9 +30,17 @@ class _FlowLayout(QLayout):
         self._items = []
         self._h = h_spacing
         self._v = v_spacing
+        # Qt asks heightForWidth() over and over during one relayout (~140
+        # times per keystroke); remember answers until the items change.
+        self._height_cache: dict[int, int] = {}
         self.setContentsMargins(0, 0, 0, 0)
 
+    def invalidate(self) -> None:
+        self._height_cache.clear()
+        super().invalidate()
+
     def addItem(self, item) -> None:
+        self._height_cache.clear()
         self._items.append(item)
 
     def count(self) -> int:
@@ -42,13 +50,17 @@ class _FlowLayout(QLayout):
         return self._items[index] if 0 <= index < len(self._items) else None
 
     def takeAt(self, index):
+        self._height_cache.clear()
         return self._items.pop(index) if 0 <= index < len(self._items) else None
 
     def hasHeightForWidth(self) -> bool:
         return True
 
     def heightForWidth(self, width: int) -> int:
-        return self._layout(QRect(0, 0, width, 0), apply=False)
+        height = self._height_cache.get(width)
+        if height is None:
+            height = self._height_cache[width] = self._layout(QRect(0, 0, width, 0), apply=False)
+        return height
 
     def setGeometry(self, rect: QRect) -> None:
         super().setGeometry(rect)
@@ -90,6 +102,7 @@ class PathTrail(QWidget):
         self.setCursor(Qt.PointingHandCursor)
         self._flow = _FlowLayout(self)
         self._plain = "-"
+        self._showing_path = False
         self._icon = None
 
     def text(self) -> str:
@@ -98,14 +111,19 @@ class PathTrail(QWidget):
     def setText(self, text: str) -> None:
         self._clear()
         self._plain = text
+        self._showing_path = False
         label = QLabel(text)
         label.setObjectName("pathTrailEmpty")
         self._flow.addWidget(label)
 
     def setPath(self, path: str | Path, *, existing: bool = False) -> None:
-        self._clear()
         parts = friendly_parts(path)
-        self._plain = " › ".join(parts) + (" · existing folder" if existing else "")
+        plain = " › ".join(parts) + (" · existing folder" if existing else "")
+        if self._showing_path and plain == self._plain:
+            return  # same trail: keep the widgets instead of rebuilding them
+        self._clear()
+        self._plain = plain
+        self._showing_path = True
         for i, name in enumerate(parts):
             if i:
                 chevron = QLabel("\u203A")

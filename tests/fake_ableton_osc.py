@@ -2,7 +2,9 @@
 
 It mirrors the real AbletonOSC remote script's timing model: incoming UDP
 messages are only drained once per Live "tick" (100 ms by default), and every
-reply is sent back over real UDP. Run standalone for a timing report:
+reply is sent back over real UDP. Like the real script (seen on Live 12),
+asking a group track for arrangement clips replies on /live/error and ends
+that tick's draining, so the rest of the queue waits for the next tick. Run standalone for a timing report:
 
     python3 -m tests.fake_ableton_osc
 """
@@ -22,6 +24,11 @@ class FakeTrack:
     name: str
     color: int = 0
     clips: list[tuple[float, float]] = field(default_factory=list)  # (start, length)
+    is_foldable: bool = False  # group track
+
+
+class _TickAborted(Exception):
+    """AbletonOSC stops draining for this tick after an error."""
 
 
 class FakeAbletonOSC:
@@ -78,7 +85,11 @@ class FakeAbletonOSC:
                     return
                 message = OscMessage(data)
                 self.received.append(message.address)
-                result = self._handle(message.address, list(message.params))
+                try:
+                    result = self._handle(message.address, list(message.params))
+                except _TickAborted as exc:
+                    self._reply("/live/error", (f"Error handling OSC message: {exc}",))
+                    break
                 if result is not None:
                     self._reply(message.address, result)
 
@@ -108,6 +119,10 @@ class FakeAbletonOSC:
                 return (index, track.name)
             if prop == "color":
                 return (index, track.color)
+            if prop == "is_foldable":
+                return (index, int(track.is_foldable))
+            if prop.startswith("arrangement_clips/") and track.is_foldable:
+                raise _TickAborted("Main, Group and Return Tracks have no arrangement clips")
             if prop == "arrangement_clips/start_time":
                 return (index, *[float(start) for start, _ in track.clips])
             if prop == "arrangement_clips/length":
@@ -117,16 +132,18 @@ class FakeAbletonOSC:
         return None
 
 
-def demo_tracks(count: int = 40) -> list[FakeTrack]:
-    """A realistic set: every 5th track is an ALL-CAPS bus, the rest are sources."""
+def demo_tracks(count: int = 40, groups: bool = False) -> list[FakeTrack]:
+    """A realistic set: every 5th track is an ALL-CAPS bus, the rest are sources.
+
+    groups=True makes each bus a group track (no arrangement clips), like a
+    real set where the stems are group buses.
+    """
     tracks: list[FakeTrack] = []
     for index in range(count):
-        if index % 5 == 0:
-            name = f"BUS {index // 5}"
-        else:
-            name = f"source {index}"
-        clips = [] if index % 3 == 0 else [(16.0 + index, 64.0), (128.0, 32.0 + index)]
-        tracks.append(FakeTrack(name=name, color=1000 + index, clips=clips))
+        bus = index % 5 == 0
+        name = f"BUS {index // 5}" if bus else f"source {index}"
+        clips = [] if index % 3 == 0 or (groups and bus) else [(16.0 + index, 64.0), (128.0, 32.0 + index)]
+        tracks.append(FakeTrack(name=name, color=1000 + index, clips=clips, is_foldable=groups and bus))
     return tracks
 
 

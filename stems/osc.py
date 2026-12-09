@@ -12,6 +12,12 @@ ABLETON_OSC_HOST = "127.0.0.1"
 ABLETON_OSC_PORT = 11000
 LISTEN_PORT = 11001
 SEND_DELAY = 0.0005
+# ask_batch sends back to back (0.5 ms pacing x 170 messages took ~115 ms and
+# pushed replies into a second Ableton tick). Ableton drains its socket once
+# per 100 ms tick, so very large batches pause one tick per BURST_LIMIT
+# messages to stay far inside the 768 KB loopback receive buffer.
+BURST_LIMIT = 256
+BURST_PAUSE = 0.1
 
 
 class OSCGateway:
@@ -29,6 +35,8 @@ class OSCGateway:
         self.osc_lock = threading.Lock()
         self._server = None
         self._server_thread: threading.Thread | None = None
+        # Set by abort_waits(): batched waits return early (e.g. Live isn't running).
+        self._abort = threading.Event()
 
         try:
             from pythonosc import dispatcher, osc_server, udp_client
@@ -128,6 +136,65 @@ class OSCGateway:
         self._wait_all(events.values(), timeout)
         with self.osc_lock:
             return {address: self.osc_responses.get(address) for address in events}
+
+    def abort_waits(self) -> None:
+        """Make in-flight and later ask_batch() calls stop waiting for replies."""
+        self._abort.set()
+
+    def reset_abort(self) -> None:
+        self._abort.clear()
+
+    def _wait_event(self, event: threading.Event, timeout: float) -> None:
+        deadline = time.monotonic() + timeout
+        while not event.is_set() and not self._abort.is_set():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return
+            event.wait(timeout=min(remaining, 0.05))
+
+    def ask_batch(
+        self,
+        requests: list[tuple[object, str, tuple, float]],
+        *,
+        optional: Iterable[object] = (),
+        grace: float = 0.0,
+    ) -> dict[object, tuple | None]:
+        """Send many queries at once and wait for their replies in one round trip.
+
+        Each request is (key, address, args, timeout). key is the address for
+        song-level queries or (address, index) for per-track ones. Every
+        timeout counts from the moment the batch is sent. Keys in `optional`
+        are waited for only `grace` seconds past the last required reply:
+        AbletonOSC answers a batch in send order within one tick, so a reply
+        still missing after its later neighbours arrived is not coming.
+        """
+        if not requests:
+            return {}
+        optional_keys = set(optional)
+        events: dict[object, threading.Event] = {}
+        deadlines: dict[object, float] = {}
+        for key, _address, _args, _timeout in requests:
+            if key not in events:
+                events[key] = self.make_event(key)
+        started = time.monotonic()
+        for key, address, args, timeout in requests:
+            deadlines[key] = max(deadlines.get(key, 0.0), started + timeout)
+        for sent, (_key, address, args, _timeout) in enumerate(requests, start=1):
+            self.send(address, *args)
+            if sent % BURST_LIMIT == 0 and sent < len(requests):
+                time.sleep(BURST_PAUSE)
+        for key, event in events.items():
+            if key not in optional_keys:
+                self._wait_event(event, max(0.0, deadlines[key] - time.monotonic()))
+        required_done = time.monotonic()
+        for key in optional_keys:
+            event = events.get(key)
+            if event is None:
+                continue
+            limit = min(deadlines[key], required_done + grace)
+            self._wait_event(event, max(0.0, limit - time.monotonic()))
+        with self.osc_lock:
+            return {key: self.osc_responses.get(key) for key in events}
 
     def fetch_all_parallel(self, address: str, count: int, timeout: float = 6.0) -> dict[int, object]:
         events = {index: self.make_event((address, index)) for index in range(count)}
