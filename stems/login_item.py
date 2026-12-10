@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import plistlib
 import sys
 from pathlib import Path
 
@@ -22,6 +21,8 @@ def install_launch_agent(script_path: Path, home: Path | None = None) -> Path:
         "RunAtLoad": True,
         "KeepAlive": False,
     }
+    import plistlib  # only needed here; keeps app startup lighter
+
     with agent_path.open("wb") as handle:
         plistlib.dump(payload, handle)
     return agent_path

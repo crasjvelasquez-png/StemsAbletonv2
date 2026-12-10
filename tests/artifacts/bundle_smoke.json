@@ -1,0 +1,31 @@
+{
+  "app_icon_ok": true,
+  "bundle_size_before_mb": 134.0,
+  "bundle_size_mb": 60.0,
+  "codesign_authority": [
+    "Stems Local Signing"
+  ],
+  "command": "STEMS_SMOKE_TEST=1 dist/Stems.app/Contents/MacOS/stems-bin  (first launch right after ./build_app.sh, exit 0)",
+  "dialogs_ok": true,
+  "export_keyboard": "stems.keyboard",
+  "heavy_modules_loaded": [],
+  "image_formats": [
+    "bmp",
+    "pbm",
+    "pgm",
+    "png",
+    "ppm",
+    "svg",
+    "svgz",
+    "xbm",
+    "xpm"
+  ],
+  "keyboard_backend_ok": true,
+  "main_window": "MainWindow",
+  "platform": "cocoa",
+  "stdlib_ok": true,
+  "style": "macos",
+  "svg_check_icon_ok": true,
+  "svg_chevron_icon_ok": true,
+  "track_list": "QListWidget"
+}

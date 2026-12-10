@@ -1,17 +1,47 @@
 {
   "batched": {
-    "osc_messages": 87,
-    "scan_seconds": 0.483,
+    "osc_messages": 125,
+    "scan_seconds": 0.34,
     "tracks": 40
   },
   "fallback": {
-    "osc_messages": 167,
-    "scan_seconds": 1.566,
+    "osc_messages": 205,
+    "scan_seconds": 0.448,
+    "tracks": 40
+  },
+  "groups_first": {
+    "osc_messages": 109,
+    "scan_seconds": 0.343,
+    "tracks": 40
+  },
+  "groups_rescan": {
+    "osc_messages": 218,
+    "scan_seconds": 0.239,
+    "tracks": 40
+  },
+  "rescan_batched": {
+    "osc_messages": 250,
+    "scan_seconds": 0.221,
+    "tracks": 40
+  },
+  "rescan_fallback": {
+    "osc_messages": 409,
+    "scan_seconds": 0.248,
+    "tracks": 40
+  },
+  "scan_worker_live_closed": {
+    "osc_messages": 0,
+    "scan_seconds": 0.11,
+    "tracks": 40
+  },
+  "scan_worker_live_running": {
+    "osc_messages": 0,
+    "scan_seconds": 0.345,
     "tracks": 40
   },
   "slow_project_lookup": {
-    "osc_messages": 87,
-    "scan_seconds": 0.605,
+    "osc_messages": 125,
+    "scan_seconds": 0.345,
     "tracks": 40
   }
 }

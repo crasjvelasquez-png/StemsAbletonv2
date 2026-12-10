@@ -5,8 +5,8 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from .automation import find_ableton_app_path, osascript, wait_for_live_window
-from .errors import DependencyError, ExportAutomationError
+from .automation import find_ableton_app_path, osascript, wait_for_live_frontmost, wait_for_live_window
+from .errors import ExportAutomationError
 from .models import ExportItemResult, ExportJob, ExportResult, StemTrack
 from .naming import AUDIO_EXTENSIONS, escape_applescript, stem_file_name
 from .preflight import run_export_preflight
@@ -14,6 +14,18 @@ from .preflight import run_export_preflight
 
 EXPORT_TIMEOUT = 180
 RETRY_ATTEMPTS = 2
+# Longest we wait for Ableton to come to the front; also the old blind wait,
+# used as-is whenever "Live is frontmost" can't be confirmed.
+ACTIVATION_TIMEOUT = 1.5
+# Extra settle once Live is confirmed frontmost, before the first keystroke.
+ACTIVATION_SETTLE = 0.3
+# Pause after each keystroke call (pyautogui used 0.15). Every keystroke is
+# followed by a window-state poll, so this is only a small safety margin.
+KEY_PAUSE = 0.05
+# One AbletonOSC tick for the solo change to land before the next step.
+SOLO_SETTLE = 0.1
+# Breather between stems for Ableton to close its render window.
+BETWEEN_STEMS = 0.5
 ProgressCallback = Callable[[str, str], None]
 CancelCheck = Callable[[], bool]
 
@@ -138,21 +150,41 @@ class ExportAutomation:
         script_runner=osascript,
         app_path_finder=find_ableton_app_path,
         window_waiter=wait_for_live_window,
+        activation_waiter=None,
     ) -> None:
         self.runner = runner
         self.sleep = sleep
         self.script_runner = script_runner
-        self.app_path_finder = app_path_finder
+        self.app_path_finder = _remember_found(app_path_finder)
         self.window_waiter = window_waiter
         self.retry_attempts = RETRY_ATTEMPTS
+        if activation_waiter is None and runner is subprocess.run and script_runner is osascript:
+            # Only the real wiring can observe the real frontmost app.
+            activation_waiter = wait_for_live_frontmost
+        self.activation_waiter = activation_waiter
 
         if pyautogui_module is None:
-            try:
-                import pyautogui as imported_pyautogui
-            except ImportError as exc:
-                raise DependencyError("pyautogui not installed. Run: pip install pyautogui") from exc
-            pyautogui_module = imported_pyautogui
+            # Native CoreGraphics keys: no pyautogui/Pillow/numpy/Tk/pyobjc.
+            from .keyboard import MacKeyboard
+
+            pyautogui_module = MacKeyboard()
         self.pyautogui = pyautogui_module
+
+    def _activate_ableton(self) -> None:
+        started = time.monotonic()
+        app_path = self.app_path_finder()
+        if app_path:
+            self.runner(["open", app_path], check=False)
+        confirmed = False
+        if self.activation_waiter is not None:
+            try:
+                confirmed = bool(self.activation_waiter(timeout=ACTIVATION_TIMEOUT))
+            except Exception:
+                confirmed = False
+        if confirmed:
+            self.sleep(ACTIVATION_SETTLE)
+        else:
+            self.sleep(max(0.0, ACTIVATION_TIMEOUT - (time.monotonic() - started)))
 
     def reset_export_ui(self) -> None:
         for _ in range(3):
@@ -170,14 +202,11 @@ class ExportAutomation:
         callback = progress or (lambda _event, _message: None)
         pyautogui = self.pyautogui
         pyautogui.FAILSAFE = True
-        pyautogui.PAUSE = 0.15
+        pyautogui.PAUSE = KEY_PAUSE
 
         stems_dir = output_path.parent
         callback("activate", "Activating Ableton")
-        app_path = self.app_path_finder()
-        if app_path:
-            self.runner(["open", app_path], check=False)
-        self.sleep(1.5)
+        self._activate_ableton()
 
         callback("dialog", "Opening Export dialog")
         pyautogui.hotkey("command", "shift", "r")
@@ -257,16 +286,21 @@ tell application "System Events"
             return "ERROR: filename field not found"
         end if
 
-        delay 1.0
-        repeat with w in every window
-            if name of w is "Save" then
-                if (count of sheets of w) > 0 then
-                    set s to first sheet of w
-                    try
-                        click button "Replace" of s
-                    end try
+        -- Wait for the Save window to close; confirm "Replace" if asked.
+        repeat 20 times
+            set saveOpen to false
+            repeat with w in every window
+                if name of w is "Save" then
+                    set saveOpen to true
+                    if (count of sheets of w) > 0 then
+                        try
+                            click button "Replace" of first sheet of w
+                        end try
+                    end if
                 end if
-            end if
+            end repeat
+            if not saveOpen then exit repeat
+            delay 0.1
         end repeat
 
         return "ok"
@@ -332,10 +366,15 @@ def execute_export_job(
         script_runner=export_automation.script_runner,
     )
     job.stems_dir.mkdir(parents=True, exist_ok=True)
-    original_solos = {track.index: ableton_client.get_track_solo(track.index) for track in tracks}
+    solo_reader = getattr(ableton_client, "get_track_solos", None)
+    if callable(solo_reader):
+        original_solos = solo_reader([track.index for track in tracks])  # one Ableton tick
+    else:
+        original_solos = {track.index: ableton_client.get_track_solo(track.index) for track in tracks}
+    planned = planned_stem_paths(job)
 
     try:
-        for position, (track, planned_path) in enumerate(planned_stem_paths(job), start=1):
+        for position, (track, planned_path) in enumerate(planned, start=1):
             callback("stem", f"{position}/{len(tracks)} {track.name}")
 
             if should_cancel():
@@ -356,7 +395,7 @@ def execute_export_job(
             for selected_track in tracks:
                 ableton_client.set_track_solo(selected_track.index, False)
             ableton_client.set_track_solo(track.index, True)
-            time.sleep(0.3)
+            time.sleep(SOLO_SETTLE)
 
             # Replace: park old files aside so the old take survives a failed export.
             parked = _park_files(existing)
@@ -376,12 +415,28 @@ def execute_export_job(
                 final_path = exported if isinstance(exported, Path) else output_path
                 items.append(ExportItemResult(track=track, output_path=final_path, status="success"))
                 callback("success", f"Exported {track.name}")
-            time.sleep(0.5)
+            if position < len(planned):
+                time.sleep(BETWEEN_STEMS)
     finally:
         for track in tracks:
             ableton_client.set_track_solo(track.index, original_solos[track.index])
 
     return ExportResult(job=job, items=items)
+
+
+def _remember_found(finder):
+    """Look Ableton's path up once per job instead of once per stem."""
+    found: list[str] = []
+
+    def lookup():
+        if found:
+            return found[0]
+        path = finder()
+        if path:
+            found.append(path)
+        return path
+
+    return lookup
 
 
 def _park_files(paths: list[Path]) -> list[tuple[Path, Path]]:

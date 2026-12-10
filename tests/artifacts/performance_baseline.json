@@ -1,0 +1,78 @@
+{
+  "_source": "tests/perf_harness.py + tests/fake_ableton_osc.py (this version) run against commit eef06d7 code, same simulated latencies",
+  "bundle": {
+    "path": "dist/Stems.app before this change (copy kept outside the repo)",
+    "size_mb": 134.0
+  },
+  "export": {
+    "app_path_lookups": 4,
+    "key_actions": 6,
+    "key_pause_seconds": 0.15,
+    "osascript_calls": 4,
+    "overhead_seconds_per_stem": 5.091,
+    "simulated": {
+      "ableton_activation_seconds": 0.2,
+      "osascript_call_seconds": 0.056,
+      "osc_tick_seconds": 0.1,
+      "save_close_seconds": 0.15,
+      "save_panel_ui_seconds": 0.25,
+      "window_appear_seconds": 0.15
+    },
+    "solo_reads": 3,
+    "stems": 3,
+    "total_seconds": 15.274,
+    "uses_activation_check": false
+  },
+  "export_automation_load": {
+    "keyboard_module": "pyautogui",
+    "numpy_loaded": false,
+    "pil_loaded": true,
+    "rss_added_mb": 49.5312,
+    "rss_mb": 64.875,
+    "runs": 5,
+    "seconds": 0.2512
+  },
+  "scan": {
+    "batched": {
+      "osc_messages": 87,
+      "rescan_seconds_median": 0.528,
+      "runs": 3,
+      "scan_seconds_max": 0.536,
+      "scan_seconds_median": 0.525,
+      "tracks": 40
+    },
+    "fallback": {
+      "osc_messages": 167,
+      "rescan_seconds_median": 0.652,
+      "runs": 3,
+      "scan_seconds_max": 1.708,
+      "scan_seconds_median": 1.583,
+      "tracks": 40
+    },
+    "groups": {
+      "osc_messages": 87,
+      "rescan_seconds_median": 2.486,
+      "runs": 3,
+      "scan_seconds_max": 2.592,
+      "scan_seconds_median": 2.497,
+      "tracks": 40
+    }
+  },
+  "startup": {
+    "first_row_paint_seconds": 0.1647,
+    "main_window_build_seconds": 0.0971,
+    "main_window_import_seconds": 0.0534,
+    "pyautogui_loaded": false,
+    "qt_seconds": 0.1049,
+    "rss_mb": 101.0,
+    "runs": 5,
+    "total_seconds": 0.2525
+  },
+  "ui": {
+    "checkbox_toggle_ms": 7.922,
+    "iterations": 200,
+    "keystroke_preview_ms": 6.459,
+    "range_ruler_paint_ms": 0.189,
+    "stem_row_paint_ms": 0.1433
+  }
+}

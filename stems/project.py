@@ -209,6 +209,7 @@ def get_project_info(runner=subprocess.run, finder=_find_als_on_disk, sleep=time
     # times before falling back to the slow disk search, which can time out on
     # external drives.
     candidates: list[Path] = []
+    open_files_checked = False
     for attempt in range(SPOTLIGHT_ATTEMPTS):
         candidates = _spotlight_candidates(song_name, runner)
         if candidates:
@@ -224,10 +225,16 @@ def get_project_info(runner=subprocess.run, finder=_find_als_on_disk, sleep=time
                 with _CACHE_LOCK:
                     if _LAST_KNOWN_ALS.get(song_name) == cached:
                         _LAST_KNOWN_ALS.pop(song_name, None)
+            # Ableton's open files answer in well under a second; ask them
+            # before spending 2 s on Spotlight retries.
+            candidates = _open_file_candidates(song_name, runner)
+            open_files_checked = True
+            if candidates:
+                break
         if attempt < SPOTLIGHT_ATTEMPTS - 1:
             sleep(SPOTLIGHT_RETRY_DELAY)
 
-    if not candidates:
+    if not candidates and not open_files_checked:
         candidates = _open_file_candidates(song_name, runner)
 
     if not candidates:

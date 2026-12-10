@@ -36,16 +36,34 @@ class AppState:
         project_thread = threading.Thread(target=_fetch_project, daemon=True)
         project_thread.start()
 
-        count = self.ableton_client.get_track_count()
-        bpm = self.ableton_client.get_bpm()
-        self.all_tracks = self.ableton_client.get_all_tracks(count)
-        self.detected_tracks = find_bus_tracks(self.all_tracks)
-        if on_tracks is not None:
-            on_tracks(self.detected_tracks)
-        try:
-            self.export_range = self.ableton_client.get_export_range()
-        except Exception:
-            self.export_range = None
+        snapshot_getter = getattr(self.ableton_client, "scan_snapshot", None)
+        reported: list[bool] = []
+
+        def _tracks_known(all_tracks: list[dict[str, object]]) -> None:
+            # Show the stem list before the clip-position tick finishes.
+            self.all_tracks = all_tracks
+            self.detected_tracks = find_bus_tracks(all_tracks)
+            reported.append(True)
+            if on_tracks is not None:
+                on_tracks(self.detected_tracks)
+
+        snapshot = snapshot_getter(on_tracks=_tracks_known) if callable(snapshot_getter) else None
+        if snapshot is not None:
+            # Fast path: everything in two or three Ableton ticks.
+            _count, bpm, all_tracks, self.export_range = snapshot
+            if not reported:
+                _tracks_known(all_tracks)
+        else:
+            count = self.ableton_client.get_track_count()
+            bpm = self.ableton_client.get_bpm()
+            self.all_tracks = self.ableton_client.get_all_tracks(count)
+            self.detected_tracks = find_bus_tracks(self.all_tracks)
+            if on_tracks is not None:
+                on_tracks(self.detected_tracks)
+            try:
+                self.export_range = self.ableton_client.get_export_range()
+            except Exception:
+                self.export_range = None
 
         project_thread.join()
         if project_error:
